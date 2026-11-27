@@ -1,14 +1,3 @@
-# dm_arbiter
-
-it's just a datamodel, find it on https://offsets.imtheo.lol/offsets.hpp
-
-# arbiter_to_dm 
-
-string `FLog::LuaAppExperienceController] LuaAppExperienceController: EnableLuaAppScriptError`
-
-<img width="970" height="266" alt="image" src="https://github.com/user-attachments/assets/990b63de-7e5b-403f-ae51-b4780f286384" />
-
-that 0x1F0 (or wtv value it will be) is the arbiter
 
 # global_state, actor_state, l_global, registry_free
 
