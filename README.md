@@ -14,7 +14,7 @@ Educational purposes only, author is not responsible for any consequences.
 
 Contact info:
 
-Discord: `lordnikky`
+Discord: `papernikky`
 
 Email: [nikky@nikky.me](mailto:nikky@nikky.me)
 
