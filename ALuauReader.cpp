@@ -7,9 +7,9 @@
 #include <vector>
 
 namespace off {
-    constexpr uintptr_t global_state = 0x418;
-    constexpr uintptr_t actor_state = 0x708;
-    constexpr uintptr_t l_global = 0x68;
+    constexpr uintptr_t global_state = 0x4C0;
+    constexpr uintptr_t actor_state = 0x7B8;
+    constexpr uintptr_t l_global = 0x48;
     constexpr uintptr_t registry_free = 0x628;
     constexpr uintptr_t script_context_vtable = 0x7118e40;
 }
