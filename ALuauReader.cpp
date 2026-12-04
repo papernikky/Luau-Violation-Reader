@@ -119,15 +119,8 @@ static bool is_valid_lua_state(uintptr_t L) {
 
 static bool is_script_context(uintptr_t ptr) {
     if (!looks_like_ptr(ptr)) return false;
-
-    uintptr_t s1 = 0, s2 = 0;
-    if (!decrypt_state(ptr + off::global_state, s1)) return false;
-    if (!decrypt_state(ptr + off::actor_state,  s2)) return false;
-
-    if (s1 && !is_valid_lua_state(s1)) return false;
-    if (s2 && !is_valid_lua_state(s2)) return false;
-
-    return s1 || s2;
+    uintptr_t s1 = 0;
+    return decrypt_state(ptr + off::global_state, s1) && s1 != 0;
 }
 
 static std::vector<uintptr_t> find_all_sc() {
@@ -202,8 +195,8 @@ static uint32_t are_we_dtc(uintptr_t sc, bool& ok, uint32_t& gBits, uint32_t& aB
     aBits = 0;
     bool gOk = state_bits(sc + off::global_state, gBits);
     bool aOk = state_bits(sc + off::actor_state, aBits);
-    ok = gOk && aOk;
-    return ok ? (gBits & aBits) : 0;
+    ok = gOk; 
+    return ok ? (aOk ? (gBits & aBits) : gBits) : 0;
 }
 
 static const char* bit_tag(unsigned bit) {
