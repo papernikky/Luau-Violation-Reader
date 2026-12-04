@@ -72,16 +72,12 @@ static bool is_valid_lua_state(uintptr_t L);
 
 static bool decrypt_state(uintptr_t at, uintptr_t& outState) {
     outState = 0;
-
     uint32_t lo = 0, hi = 0;
     if (!read_mem(at, lo)) return false;
     if (!read_mem(at + 4, hi)) return false;
-
     if (lo == 0 && hi == 0) return true;   // empty slot
-
     const uint32_t key = static_cast<uint32_t>(at);
     const uint32_t arena = static_cast<uint32_t>(at >> 32);
-
     const uintptr_t cands[3] = {
         (static_cast<uintptr_t>(static_cast<uint32_t>(hi ^ key)) << 32) |
          static_cast<uint32_t>(lo ^ key), // xor
@@ -90,23 +86,22 @@ static bool decrypt_state(uintptr_t at, uintptr_t& outState) {
         (static_cast<uintptr_t>(static_cast<uint32_t>(key - hi)) << 32) |
          static_cast<uint32_t>(key - lo), // sub
     };
-
     int best = 0;
     uintptr_t winner = 0;
     for (int i = 0; i < 3; ++i) {
         const uintptr_t L = cands[i];
         if (!looks_like_ptr(L)) continue;
         int score = 0;
-        if (static_cast<uint32_t>(L >> 32) == arena) score += 8;
-        if ((L & 0xF) == 0) score += 4;
-        if (is_valid_lua_state(L)) score += 2;
+        if (static_cast<uint32_t>(L >> 32) == arena) score += 2;
+        if ((L & 0xF) == 0) score += 2;
+        if (is_valid_lua_state(L)) score += 8;   
         if (score > best) { best = score; winner = L; }
     }
-
-    if (best < 10) return false;
+    if (best < 8) return false; 
     outState = winner;
     return true;
 }
+
 static bool looks_like_ptr(uintptr_t p) {
     return p >= 0x10000 && p < 0x00007FFFFFFE0000ULL;
 }
