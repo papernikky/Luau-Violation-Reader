@@ -2,7 +2,7 @@
 
 An educational memory analysis tool, designed to inspect Luau security bits.
 
-# If you've got any ideas on how to improve it, without using many offsets, please dm me!
+# If you've got any ideas on how to improve it, without using many offsets, please dm me! (or open a pull request bruh)
 
 # Updated to version-a6be0dc9d0dd480e (latest)
 
