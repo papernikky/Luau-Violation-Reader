@@ -9,11 +9,11 @@
 #include <vector>
 
 namespace off {
-    constexpr uintptr_t global_state = 0x4C0;
-    constexpr uintptr_t actor_state = 0x7B8;
-    constexpr uintptr_t l_global = 0x48;
-    constexpr uintptr_t registry_free = 0x628;
-    constexpr uintptr_t script_context_vtable = 0x7198958;
+    constexpr uintptr_t global_state = 0x4C0; // FrameRateManager
+    constexpr uintptr_t actor_state = 0x7E0; // FrameRateManager
+    constexpr uintptr_t l_global = 0x18; // FrameRateManager
+    constexpr uintptr_t registry_free = 0x630; // FrameRateManager
+    constexpr uintptr_t script_context_vtable = 0x742C360; // RBX::ScriptContext::`vftable' (second one)
 }
 
 // uhm, im lazy to auto find offsets runtime :freezing_face:, so ill just drop em every build or sum
