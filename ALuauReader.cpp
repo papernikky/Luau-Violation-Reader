@@ -1,4 +1,5 @@
 // Well it works, it's just... slow? I'll try to optimize it or change the method in the nearest future. Sorry!
+// Offsets updated, it doesnt work, bruh.
 
 #include <Windows.h>
 #include <TlHelp32.h>
