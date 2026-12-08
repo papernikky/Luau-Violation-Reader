@@ -6,7 +6,7 @@ An educational memory analysis tool, designed to inspect Luau security bits.
 
 # Not updated to version-70bb79661b974de9 (latest)
 
-offsets are updated, but it doesnt work
+**offsets are updated, but it doesnt work**
 
 <img width="827" height="259" alt="image" src="https://github.com/user-attachments/assets/8856dcd3-f2a9-4960-a00b-7d00e653d311" />
 
