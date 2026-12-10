@@ -1,5 +1,4 @@
 // Well it works, it's just... slow? I'll try to optimize it or change the method in the nearest future. Sorry!
-// Offsets updated, it doesnt work, bruh.
 
 #include <Windows.h>
 #include <TlHelp32.h>
@@ -14,7 +13,7 @@ namespace off {
     constexpr uintptr_t actor_state = 0x7E0; // FrameRateManager
     constexpr uintptr_t l_global = 0x18; // FrameRateManager
     constexpr uintptr_t registry_free = 0x630; // FrameRateManager
-    constexpr uintptr_t script_context_vtable = 0x742C360; // RBX::ScriptContext::`vftable' (second one)
+    constexpr uintptr_t script_context_vtable = 0x742C370; // RBX::ScriptContext::`vftable' (3rd)
 }
 
 // uhm, im lazy to auto find offsets runtime :freezing_face:, so ill just drop em every build or sum
@@ -80,29 +79,21 @@ static bool decrypt_state(uintptr_t at, uintptr_t& outState) {
     if (!read_mem(at + 4, hi)) return false;
     if (lo == 0 && hi == 0) return true;   // empty slot
     const uint32_t key = static_cast<uint32_t>(at);
-    const uint32_t arena = static_cast<uint32_t>(at >> 32);
     const uintptr_t cands[3] = {
+        (static_cast<uintptr_t>(static_cast<uint32_t>(hi - key)) << 32) |
+         static_cast<uint32_t>(lo - key), // stored 
         (static_cast<uintptr_t>(static_cast<uint32_t>(hi ^ key)) << 32) |
          static_cast<uint32_t>(lo ^ key), // xor
-        (static_cast<uintptr_t>(static_cast<uint32_t>(hi - key)) << 32) |
-         static_cast<uint32_t>(lo - key), // add
         (static_cast<uintptr_t>(static_cast<uint32_t>(key - hi)) << 32) |
-         static_cast<uint32_t>(key - lo), // sub
+         static_cast<uint32_t>(key - lo), // key
     };
-    int best = 0;
-    uintptr_t winner = 0;
-    for (int i = 0; i < 3; ++i) {
-        const uintptr_t L = cands[i];
-        if (!looks_like_ptr(L)) continue;
-        int score = 0;
-        if (static_cast<uint32_t>(L >> 32) == arena) score += 2;
-        if ((L & 0xF) == 0) score += 2;
-        if (is_valid_lua_state(L)) score += 8;   
-        if (score > best) { best = score; winner = L; }
+    for (const uintptr_t L : cands) {
+        if (is_valid_lua_state(L)) {
+            outState = L;
+            return true;
+        }
     }
-    if (best < 8) return false; 
-    outState = winner;
-    return true;
+    return false;
 }
 
 static bool looks_like_ptr(uintptr_t p) {
@@ -126,7 +117,7 @@ static bool is_script_context(uintptr_t ptr) {
     return decrypt_state(ptr + off::global_state, s1) && s1 != 0;
 }
 
-static std::vector<uintptr_t> find_all_sc() {
+static std::vector<uintptr_t> find_all_sc(bool skip_image = false) {
     std::vector<uintptr_t> out;
 
     const uintptr_t want  = baseAddr + off::script_context_vtable;
@@ -148,8 +139,10 @@ static std::vector<uintptr_t> find_all_sc() {
                 || protect == PAGE_WRITECOPY || protect == PAGE_EXECUTE_READ
                 || protect == PAGE_EXECUTE_READWRITE || protect == PAGE_EXECUTE_WRITECOPY);
 
+        if (skip_image && mbi.Type == MEM_IMAGE) readable = false;
+
         if (readable) {
-            const size_t chunk = 1 << 20;
+            const size_t chunk = 4 << 20;
             std::vector<uint8_t> buf;
             for (uintptr_t off = 0; off < size; off += chunk) {
                 size_t n = (size_t)std::min<uintptr_t>(chunk, size - off);
@@ -221,18 +214,17 @@ int main() {
     if (!baseAddr) return 1;
 
     std::vector<uintptr_t> scs;
-    unsigned tick = 0;
+    bool rescan = true;
 
     for (;;) {
-        if (scs.empty() || (++tick % 15) == 0) {
-            std::vector<uintptr_t> fresh = find_all_sc();
-            for (size_t i = 0; i < fresh.size(); ++i)
-                if (std::find(scs.begin(), scs.end(), fresh[i]) == scs.end())
-                    scs.push_back(fresh[i]);
+        if (rescan) {
+            scs = find_all_sc(true);
+            rescan = false;
         }
 
         if (scs.empty()) {
             Sleep(500);
+            rescan = true;
             continue;
         }
 
@@ -253,6 +245,7 @@ int main() {
         if (!any) {
             std::cout << "failed to read state\n" << std::flush;
             Sleep(500);
+            rescan = true;
             continue;
         }
 
