@@ -1,5 +1,7 @@
-// Well it works, it's just... slow? I'll try to optimize it or change the method in the nearest future. Sorry!
-// Offsets updated, it doesnt work, bruh.
+// updated for version-70bb79661b974de9 (0.750.0.7502041) by snowfall
+//
+// 1. holder node
+// 2. it's less slow now
 
 #include <Windows.h>
 #include <TlHelp32.h>
@@ -14,6 +16,7 @@ namespace off {
     constexpr uintptr_t actor_state = 0x7E0; // FrameRateManager
     constexpr uintptr_t l_global = 0x18; // FrameRateManager
     constexpr uintptr_t registry_free = 0x630; // FrameRateManager
+    constexpr uintptr_t holder_state = 0x28; // holder node -> lua_State, 0.749+
     constexpr uintptr_t script_context_vtable = 0x742C360; // RBX::ScriptContext::`vftable' (second one)
 }
 
@@ -28,42 +31,42 @@ static bool read_mem(uintptr_t addr, T& out) {
     return ReadProcessMemory(hProc, (LPCVOID)addr, &out, sizeof(T), &n) && n == sizeof(T);
 }
 
-static DWORD pid(const char* name) {	
+static DWORD pid(const wchar_t* name) {
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snap == INVALID_HANDLE_VALUE) return 0;
 
-    PROCESSENTRY32 pe{};
+    PROCESSENTRY32W pe{};
     pe.dwSize = sizeof(pe);
     DWORD found = 0;
 
-    if (Process32First(snap, &pe)) {
+    if (Process32FirstW(snap, &pe)) {
         do {
-            if (_stricmp(pe.szExeFile, name) == 0) {
+            if (_wcsicmp(pe.szExeFile, name) == 0) {
                 found = pe.th32ProcessID;
                 break;
             }
-        } while (Process32Next(snap, &pe));
+        } while (Process32NextW(snap, &pe));
     }
 
     CloseHandle(snap);
     return found;
 }
 
-static uintptr_t module_base(DWORD pid, const char* name) {
+static uintptr_t module_base(DWORD pid, const wchar_t* name) {
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
     if (snap == INVALID_HANDLE_VALUE) return 0;
 
-    MODULEENTRY32 me{};
+    MODULEENTRY32W me{};
     me.dwSize = sizeof(me);
     uintptr_t result = 0;
 
-    if (Module32First(snap, &me)) {
+    if (Module32FirstW(snap, &me)) {
         do {
-            if (_stricmp(me.szModule, name) == 0) {
+            if (_wcsicmp(me.szModule, name) == 0) {
                 result = reinterpret_cast<uintptr_t>(me.modBaseAddr);
                 break;
             }
-        } while (Module32Next(snap, &me));
+        } while (Module32NextW(snap, &me));
     }
 
     CloseHandle(snap);
@@ -73,8 +76,22 @@ static uintptr_t module_base(DWORD pid, const char* name) {
 static bool looks_like_ptr(uintptr_t p);
 static bool is_valid_lua_state(uintptr_t L);
 
-static bool decrypt_state(uintptr_t at, uintptr_t& outState) {
+static bool resolve_state(uintptr_t at, uintptr_t& outState) {
     outState = 0;
+
+    // try the new holder node thing first (state at +0x28), folding a plain ptr can false positive on a random ass h ptr
+    uintptr_t holder = 0;
+    if (read_mem(at, holder)) {
+        if (holder == 0) return true;   // empty slot
+        if (looks_like_ptr(holder)) {
+            uintptr_t L = 0;
+            if (read_mem(holder + off::holder_state, L) && is_valid_lua_state(L)) {
+                outState = L;
+                return true;
+            }
+        }
+    }
+
     uint32_t lo = 0, hi = 0;
     if (!read_mem(at, lo)) return false;
     if (!read_mem(at + 4, hi)) return false;
@@ -83,11 +100,11 @@ static bool decrypt_state(uintptr_t at, uintptr_t& outState) {
     const uint32_t arena = static_cast<uint32_t>(at >> 32);
     const uintptr_t cands[3] = {
         (static_cast<uintptr_t>(static_cast<uint32_t>(hi ^ key)) << 32) |
-         static_cast<uint32_t>(lo ^ key), // xor
+         static_cast<uint32_t>(lo ^ key),
         (static_cast<uintptr_t>(static_cast<uint32_t>(hi - key)) << 32) |
-         static_cast<uint32_t>(lo - key), // add
+         static_cast<uint32_t>(lo - key),
         (static_cast<uintptr_t>(static_cast<uint32_t>(key - hi)) << 32) |
-         static_cast<uint32_t>(key - lo), // sub
+         static_cast<uint32_t>(key - lo),
     };
     int best = 0;
     uintptr_t winner = 0;
@@ -123,7 +140,7 @@ static bool is_valid_lua_state(uintptr_t L) {
 static bool is_script_context(uintptr_t ptr) {
     if (!looks_like_ptr(ptr)) return false;
     uintptr_t s1 = 0;
-    return decrypt_state(ptr + off::global_state, s1) && s1 != 0;
+    return resolve_state(ptr + off::global_state, s1) && s1 != 0;
 }
 
 static std::vector<uintptr_t> find_all_sc() {
@@ -142,11 +159,12 @@ static std::vector<uintptr_t> find_all_sc() {
         if (!size) break;
 
         DWORD protect = mbi.Protect & 0xFF;
+        // skips the image and exec regions now here
         bool readable = mbi.State == MEM_COMMIT
+            && mbi.Type != MEM_IMAGE
             && !(mbi.Protect & PAGE_GUARD)
             && (protect == PAGE_READONLY || protect == PAGE_READWRITE
-                || protect == PAGE_WRITECOPY || protect == PAGE_EXECUTE_READ
-                || protect == PAGE_EXECUTE_READWRITE || protect == PAGE_EXECUTE_WRITECOPY);
+                || protect == PAGE_WRITECOPY);
 
         if (readable) {
             const size_t chunk = 1 << 20;
@@ -180,7 +198,7 @@ static bool state_bits(uintptr_t stateAddr, uint32_t& bits) {
     bits = 0x7;
 
     uintptr_t L = 0;
-    if (!decrypt_state(stateAddr, L)) return false;
+    if (!resolve_state(stateAddr, L)) return false;
     if (!L) return true;
 
     uintptr_t g = 0;
@@ -211,13 +229,13 @@ static const char* bit_tag(unsigned bit) {
 }
 
 int main() {
-    DWORD roblox_pid = pid("RobloxPlayerBeta.exe");
+    DWORD roblox_pid = pid(L"RobloxPlayerBeta.exe");
     if (!roblox_pid) return 1;
 
     hProc = OpenProcess(PROCESS_VM_READ | PROCESS_QUERY_INFORMATION, FALSE, roblox_pid);
     if (!hProc) return 1;
 
-    baseAddr = module_base(roblox_pid, "RobloxPlayerBeta.exe");
+    baseAddr = module_base(roblox_pid, L"RobloxPlayerBeta.exe");
     if (!baseAddr) return 1;
 
     std::vector<uintptr_t> scs;
