@@ -8,7 +8,7 @@ An educational memory analysis tool, designed to inspect Luau security bits.
 
 <img width="827" height="259" alt="image" src="https://github.com/user-attachments/assets/8856dcd3-f2a9-4960-a00b-7d00e653d311" />
 
-(xeno and jjsploit are detected 🤭)
+(xeno and is detected 🤭)
 
 <img width="633" height="110" alt="image" src="https://github.com/user-attachments/assets/9275aa7a-350a-4677-8532-e19df972ad8b" />
   
